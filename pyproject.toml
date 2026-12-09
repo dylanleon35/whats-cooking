@@ -1,0 +1,21 @@
+[project]
+name = "whats-cooking"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "kaggle>=2.2.5",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "scikit-learn>=1.9.1",
+]
+
+[dependency-groups]
+dev = [
+    "jupyter>=1.1.1",
+    "jupyterlab-lsp>=5.3.0",
+    "jupyterlab-vim>=4.1.4",
+    "python-lsp-ruff>=2.3.4",
+    "python-lsp-server>=1.15.0",
+    "ruff>=0.17.6",
+]
