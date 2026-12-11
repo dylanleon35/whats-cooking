@@ -134,24 +134,6 @@ _REWRITES = [
     # "roast red peppers" is a cooking method; "roast beef", "chuck roast" are meats.
     (r"\broast (?!beef|chicken|duck|lamb|pork|turkey)(?=\w)", ""),
     (r"\b(rice|pasta) sides\b", r"\1"),
-    # Generic pasta shapes are just pasta; named shapes keep their name.
-    (
-        (
-            r"^(?:.* )?pasta (?:twists?|shells?|shapes?|spirals?|sheets?|"
-            r"wagon wheels?)(?: small)?$|"
-            r"^(?:.* )?(?:twists?|shells?|shapes?|spirals?|corkscrew|elbow|bow tie|"
-            r"alphabet|soup|short|long|smooth) pasta$"
-        ),
-        "pasta",
-    ),
-    (
-        (
-            r"^(angel hair|ditalini|fettuccine|fideos|manicotti|orzo|pappardelle|penne|"
-            r"rigatoni|rotini|ziti) pasta$"
-        ),
-        r"\1",
-    ),
-    (r"^penn pasta$", "penne"),
     (r"\belmlea single\b.*", "single cream"),
     # "<cheese> cheese" -> "<cheese>", so "mozzarella" and "mozzarella cheese" merge.
     (
@@ -203,6 +185,7 @@ _BRANDS = [
     "best foods",
     "bragg",
     "breyers",
+    "barilla",
     "campbells",
     "cholula",
     "crisco",
@@ -266,6 +249,9 @@ _BRANDS = [
     "tapatio",
     "thai kitchen",
     "uncle bens",
+    "delallo",
+    "dreamfield",
+    "ronzoni",
     "wish bone",
     "yoplait",
 ]
@@ -524,6 +510,23 @@ _IRREGULAR = {
 }
 
 
+# Every dried or fresh Italian pasta shape is "pasta". Filled pasta (ravioli,
+# tortellini), gnocchi, vermicelli (often rice or Indian) and noodles stay apart.
+_PASTA_SHAPES = (
+    "acini di pepe|alphabet|angel hair|bigoli|bow tie|bucatini|campanelle|"
+    "cannelloni|capellini|cavatappi|cavatelli|conchiglie|corkscrew|ditali|ditalini|"
+    "elbow|elbow macaroni|farfalle|fettuccine|fettuccini|fideo|fideos|fregola|fusilli|"
+    "gemelli|lasagna|lasagne|linguine|macaroni|manicotti|mostaccioli|orecchiette|"
+    "orzo|paccheri|pappardelle|pastina|penn|penne|perciatelli|rigatoni|rotel|rotelle|"
+    "rotini|shell|spaghetti|spaghettini|spiral|strozzapreti|tagliatelle|tubetti|"
+    "tubettini|twist|wagon wheel|ziti"
+)
+_PASTA = re.compile(
+    r"(?:(?:whole wheat|whole grain|multi grain|brown rice|egg|tri color|ridged|"
+    r"oven ready|small|short|long|soup|golden veggie|plus) )*"
+    rf"(?:(?:{_PASTA_SHAPES}) )*(?:pasta|{_PASTA_SHAPES})"
+    rf"(?: (?:pasta|noodle|sheet|shape|rigate|small|{_PASTA_SHAPES}))*"
+)
 _YOGURT_KIND = re.compile(r"\b(?:greek|soy|coconut|goat|sheep)\b")
 
 
@@ -574,7 +577,8 @@ def _reduce(text: str) -> str:
     text = _HERB_LEAVES.sub(r"\1", text)
     text = _squash(_PARTS.sub(" ", text))
     words = [w if "_" in w else singularize(w) for w in text.split()]
-    return _plain_yogurt(" ".join(words).replace("_", " "))
+    text = " ".join(words).replace("_", " ")
+    return "pasta" if _PASTA.fullmatch(text) else _plain_yogurt(text)
 
 
 def _plain_yogurt(text: str) -> str:

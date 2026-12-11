@@ -118,10 +118,21 @@ def test_normalize_ingredient(raw, expected):
         ("chuck roast", ["chuck roast"]),
         ("shredded low-fat jarlsberg cheese", ["jarlsberg cheese"]),
         ("gluten-free baking powder", ["baking powder"]),
-        # pasta: generic shapes are pasta, named shapes keep their name
+        # every pasta shape is pasta; filled pasta, noodles and sauces are not
         ("tri color pasta twists, cooked and drained", ["pasta"]),
         ("bow-tie pasta", ["pasta"]),
-        ("penne pasta", ["penne"]),
+        ("penne pasta", ["pasta"]),
+        ("spaghetti", ["pasta"]),
+        ("lasagna noodles, cooked and drained", ["pasta"]),
+        ("whole wheat penne rigate", ["pasta"]),
+        ("jumbo shells", ["pasta"]),
+        ("Barilla Oven-Ready Lasagne", ["pasta"]),
+        ("cheese tortellini", ["cheese tortellini"]),
+        ("egg noodles", ["egg noodle"]),
+        ("rice vermicelli", ["rice vermicelli"]),
+        ("spaghetti squash", ["spaghetti squash"]),
+        ("spaghetti sauce", ["spaghetti sauce"]),
+        ("taco shells", ["taco shell"]),
         ("pasta sauce", ["pasta sauce"]),
         ("extra-virgin olive oil", ["olive oil"]),
         # cuisine "style"
