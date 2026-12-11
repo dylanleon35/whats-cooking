@@ -224,3 +224,6 @@ __marimo__/
 
 # Competition data
 data/
+
+# Kaggle submission files (whats_cooking.evaluate.make_submission)
+submissions/
