@@ -165,6 +165,88 @@ reflect real ambiguity rather than errors. Cross-validation scores may be very
 slightly optimistic, because a duplicate can land in both the training and the
 validation fold.
 
+## 3. Features and evaluation
+
+### 3.1 From recipes to features
+
+A model needs numbers, so each cleaned recipe becomes a row of numbers with one
+column per feature. The value in each column is a **TF-IDF** weight: high
+when the feature is distinctive (few recipes use it) and low when it is
+everywhere. "Fish sauce" gets a high weight; salt, in 47% of recipes, gets a
+low one. Weights are also scaled so long and short recipes are comparable.
+
+Two kinds of features are used side by side
+(`src/whats_cooking/features.py`):
+
+- **Whole ingredients.** Each cleaned ingredient is one feature ("soy sauce").
+- **Words.** Each word is one feature ("soy", "sauce"), so related ingredients
+  ("soy sauce", "dark soy sauce") share information.
+
+Features that appear in only one recipe are dropped, since nothing can be
+learned from a single example. That leaves **5,540 features**, of which a
+typical recipe uses about 26; the rest are zero.
+
+To choose between the two kinds, two quick, untuned models were run on each
+option with the cross-validation described below. They were used only to
+choose the features; the tuned models are in the next sections.
+
+| Features | Naive Bayes accuracy | Logistic regression accuracy |
+|---|---|---|
+| Whole ingredients | 0.747 | 0.789 |
+| Words | 0.736 | 0.791 |
+| **Both** | **0.760** | **0.792** |
+
+Using both kinds scored best for both models, so it is the default. The gain
+was larger for Naive Bayes (+1.3 points) than for logistic regression
+(+0.2 points).
+
+### 3.2 How models are scored
+
+Test labels are not public, so every model is scored with **5-fold stratified
+cross-validation** on the training set (`src/whats_cooking/evaluate.py`). The
+recipes are split into five parts with the same mix of cuisines. Each model
+is trained on four parts and tested on the fifth, five times, so every recipe
+is predicted once by a model that never saw it. All models use the **same five
+splits**, so the comparison is fair. The features are built inside each split
+from the training part only, so no information from the test part leaks in.
+
+Each model is reported with four scores:
+
+- **Accuracy**: the share of recipes assigned the right cuisine (the Kaggle
+  metric), with its standard deviation across the five folds.
+- **Macro F1**: precision and recall combined, averaged over the 20 cuisines
+  equally. Because of the class imbalance (Section 2.2), this shows whether a
+  model also does well on small cuisines and not only on Italian and Mexican.
+- **ROC curves and AUC**: with 20 classes, each cuisine gets a
+  "this cuisine vs. all others" ROC curve. It plots the share of that
+  cuisine's recipes the model catches against the share of other recipes it
+  wrongly flags as it becomes less strict. **AUC**, the area under the curve,
+  runs from 0.5 (random guessing) to 1.0 (perfect).
+  - **Macro AUC** averages the 20 cuisines' AUCs equally. This is the main AUC
+    used to compare models.
+  - **Micro AUC** pools all recipe and cuisine pairs into one curve.
+
+Each model's ROC curves, confusion matrix and per-cuisine scores are saved to
+`reports/figures/` and `reports/results/`.
+
+### 3.3 Baseline
+
+A model that always predicts the most common cuisine scores:
+
+| Accuracy | Macro F1 | Macro AUC | Micro AUC |
+|---|---|---|---|
+| 0.197 | 0.016 | 0.500 | 0.749 |
+
+The baseline shows why macro AUC is the main AUC. Micro AUC reaches 0.75
+without looking at a single ingredient, because pooling the cuisines
+rewards knowing that Italian is common. Macro AUC stays at 0.5, the level of
+random guessing.
+
+![Baseline ROC curves](reports/figures/roc_baseline_most_common.png)
+
+Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
+`tests/test_evaluate.py`.
+
 ## Reproducing
 
 Requires [uv](https://docs.astral.sh/uv/) and a Kaggle API token in
@@ -175,8 +257,10 @@ uv sync
 uv run kaggle competitions download -c whats-cooking -p data   # then unzip into data/
 uv run python -m whats_cooking.clean     # writes data/processed/{train,test}.json
 uv run python -m whats_cooking.figures   # writes reports/figures/*.png
+uv run python -c "from sklearn.dummy import DummyClassifier; from whats_cooking.evaluate import evaluate; evaluate(DummyClassifier(), 'baseline_most_common')"
 uv run pytest
 ```
 
-Notebooks: `notebooks/01_eda.ipynb` (exploration) and
-`notebooks/02_cleaning_checks.ipynb` (cleaning verification).
+Notebooks: `notebooks/01_eda.ipynb` (exploration),
+`notebooks/02_cleaning_checks.ipynb` (cleaning verification) and
+`notebooks/03_features_and_scoring.ipynb` (features and scoring).

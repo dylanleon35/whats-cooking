@@ -10,50 +10,11 @@ from collections import Counter
 from pathlib import Path
 
 import matplotlib
-
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
 from whats_cooking.clean import normalize_ingredient
-
-BLUE = "#257de0"
-LIGHT_BLUE = "#9dc8f7"
-TEXT = "#191919"
-TEXT_SECONDARY = "#666666"
-GRID = "#e6e6e6"
-
-plt.rcParams.update(
-    {
-        "figure.facecolor": "white",
-        "axes.facecolor": "white",
-        "savefig.facecolor": "white",
-        "font.size": 10,
-        "text.color": TEXT,
-        "axes.labelcolor": TEXT_SECONDARY,
-        "axes.edgecolor": GRID,
-        "axes.titlesize": 12,
-        "axes.titleweight": "bold",
-        "axes.titlelocation": "left",
-        "axes.titlepad": 12,
-        "xtick.color": TEXT_SECONDARY,
-        "ytick.color": TEXT_SECONDARY,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.spines.left": False,
-        "axes.grid": True,
-        "grid.color": GRID,
-        "grid.linewidth": 0.8,
-        "axes.axisbelow": True,
-    }
-)
-
-
-def _save(fig: plt.Figure, path: Path) -> None:
-    fig.tight_layout()
-    fig.savefig(path, dpi=160)
-    plt.close(fig)
-    print(f"wrote {path}")
+from whats_cooking.style import BLUE, LIGHT_BLUE, STYLE, TEXT, save_figure
 
 
 def cuisine_counts(train: pd.DataFrame, out: Path) -> None:
@@ -78,7 +39,7 @@ def cuisine_counts(train: pd.DataFrame, out: Path) -> None:
         )
     ax.set_xlim(0, counts.max() * 1.18)
     ax.xaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    _save(fig, out / "cuisine_counts.png")
+    save_figure(fig, out / "cuisine_counts.png")
 
 
 def recipe_length(train: pd.DataFrame, out: Path) -> None:
@@ -104,7 +65,7 @@ def recipe_length(train: pd.DataFrame, out: Path) -> None:
     ax.set_ylabel("Recipes")
     ax.set_title("Ingredients per recipe")
     ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    _save(fig, out / "recipe_length.png")
+    save_figure(fig, out / "recipe_length.png")
 
 
 def ingredient_frequency(train: pd.DataFrame, out: Path) -> None:
@@ -133,7 +94,7 @@ def ingredient_frequency(train: pd.DataFrame, out: Path) -> None:
     ax.set_title(f"Most of the {len(counts):,} raw ingredient strings are rare")
     ax.set_ylim(0, share.max() * 1.15)
     ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    _save(fig, out / "ingredient_frequency.png")
+    save_figure(fig, out / "ingredient_frequency.png")
 
 
 def top_ingredients(clean_train: pd.DataFrame, out: Path, n: int = 15) -> None:
@@ -146,7 +107,7 @@ def top_ingredients(clean_train: pd.DataFrame, out: Path, n: int = 15) -> None:
     ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
     ax.set_xlabel("Share of training recipes that use it (after cleaning)")
     ax.set_title(f"The {n} most common ingredients")
-    _save(fig, out / "top_ingredients.png")
+    save_figure(fig, out / "top_ingredients.png")
 
 
 def cleaning_vocabulary(
@@ -184,18 +145,19 @@ def cleaning_vocabulary(
     ax.xaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
     ax.set_xlabel("Distinct ingredients in the training set")
     ax.set_title("Cleaning merges a quarter of the ingredient strings")
-    _save(fig, out / "cleaning_vocabulary.png")
+    save_figure(fig, out / "cleaning_vocabulary.png")
 
 
 def main(data_dir: Path = Path("data"), out: Path = Path("reports/figures")) -> None:
     out.mkdir(parents=True, exist_ok=True)
     raw_train = pd.read_json(data_dir / "train.json")
     clean_train = pd.read_json(data_dir / "processed" / "train.json")
-    cuisine_counts(raw_train, out)
-    recipe_length(raw_train, out)
-    ingredient_frequency(raw_train, out)
-    top_ingredients(clean_train, out)
-    cleaning_vocabulary(raw_train, clean_train, out)
+    with plt.rc_context(STYLE):
+        cuisine_counts(raw_train, out)
+        recipe_length(raw_train, out)
+        ingredient_frequency(raw_train, out)
+        top_ingredients(clean_train, out)
+        cleaning_vocabulary(raw_train, clean_train, out)
 
 
 if __name__ == "__main__":
