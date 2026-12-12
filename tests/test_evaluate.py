@@ -1,14 +1,29 @@
 """Tests for features.py and evaluate.py on a tiny made-up dataset (no Kaggle data needed)."""
 
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import VotingClassifier
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.svm import LinearSVC
 
-from whats_cooking.evaluate import evaluate, load_results, save_result
-from whats_cooking.features import make_vectorizer, recipe_ingredients, recipe_words
+from whats_cooking.evaluate import evaluate, find_reports_dir, load_results, save_result
+from whats_cooking.features import (
+    find_data_dir,
+    load_train,
+    make_vectorizer,
+    recipe_ingredients,
+    recipe_words,
+)
+
+REPO = Path(__file__).resolve().parents[1]
 
 INGREDIENTS = {
     "italian": ["pasta", "parmesan cheese", "basil", "olive oil", "tomato"],
@@ -93,3 +108,113 @@ def test_saved_results_reload(toy, tmp_path):
     table = load_results(tmp_path)
     assert list(table.index) == ["nb", "dummy"]  # best accuracy first
     assert {"accuracy", "macro_auc", "micro_auc", "macro_f1"} <= set(table.columns)
+
+
+def test_predictions_come_from_predict_not_the_highest_score(toy):
+    """A uniform guesser gives every cuisine the same score, so "highest score"
+    would always pick the first cuisine. Its real predictions are spread out."""
+    result = evaluate(
+        DummyClassifier(strategy="uniform", random_state=0), "toy_uniform", data=toy, save=False
+    )
+    assert (result.confusion.sum(axis=0) > 0).all()  # every cuisine gets predicted
+    assert result.accuracy == pytest.approx(1 / 3, abs=0.1)
+
+
+def test_model_without_any_scores_is_rejected_clearly(toy):
+    hard_vote = VotingClassifier([("nb", MultinomialNB()), ("svm", LinearSVC())], voting="hard")
+    with pytest.raises(TypeError, match="predict_proba nor decision_function"):
+        evaluate(hard_vote, "toy_vote", data=toy, save=False)
+
+
+@pytest.mark.parametrize("model", [LinearSVC(), MultinomialNB()])
+def test_two_cuisines(toy, model):
+    two = toy[toy.cuisine != "thai"].reset_index(drop=True)
+    result = evaluate(model, "toy_two", data=two, save=False)
+    assert result.accuracy > 0.95
+    assert result.macro_auc > 0.99
+    assert list(result.per_cuisine.index) == ["italian", "mexican"]
+
+
+def test_one_cuisine_is_rejected_clearly(toy):
+    with pytest.raises(ValueError, match="at least 2 cuisines"):
+        evaluate(MultinomialNB(), "toy_one", data=toy[toy.cuisine == "thai"], save=False)
+
+
+@pytest.mark.filterwarnings("ignore:The least populated class")
+@pytest.mark.parametrize("model", [LinearSVC(), MultinomialNB()])
+def test_cuisine_missing_from_a_training_fold(toy, model):
+    """With a single recipe, a cuisine is absent from training in the fold that tests it."""
+    rare = pd.DataFrame([{"id": 999, "cuisine": "greek", "ingredients": ["feta", "salt"]}])
+    data = pd.concat([toy, rare], ignore_index=True)
+    result = evaluate(model, "toy_rare", data=data, save=False)
+    assert list(result.per_cuisine.index) == ["greek", "italian", "mexican", "thai"]
+    assert result.per_cuisine.loc["greek", "recipes"] == 1
+    assert result.accuracy > 0.9
+
+
+def test_reports_dir_does_not_depend_on_the_working_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert find_reports_dir().resolve() == REPO / "reports"
+    assert not (tmp_path / "reports").exists()
+
+
+def test_data_dir_does_not_depend_on_the_working_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    try:
+        assert find_data_dir() == REPO / "data"
+    except FileNotFoundError as error:  # no Kaggle data on this machine
+        assert str(REPO / "data") in str(error)
+
+
+def _write_data(data_dir: Path, processed_age: float) -> None:
+    """Raw train.json plus a processed copy that says "stale", written
+    `processed_age` seconds ago (negative: in the future, i.e. newer than the code)."""
+    (data_dir / "processed").mkdir(parents=True)
+    raw = pd.DataFrame([{"id": 1, "cuisine": "thai", "ingredients": ["Fish Sauce"]}])
+    raw.to_json(data_dir / "train.json", orient="records")
+    processed = data_dir / "processed" / "train.json"
+    raw.assign(ingredients=[["stale"]]).to_json(processed, orient="records")
+    stamp = time.time() - processed_age
+    os.utime(processed, (stamp, stamp))
+
+
+def test_out_of_date_processed_file_is_cleaned_again(tmp_path, capsys):
+    _write_data(tmp_path, processed_age=3600)  # older than the raw file
+    assert load_train(tmp_path).ingredients[0] == ["fish sauce"]
+    assert "cleaning again" in capsys.readouterr().out
+
+
+def test_up_to_date_processed_file_is_used(tmp_path, capsys):
+    _write_data(tmp_path, processed_age=-3600)  # newer than the raw file and the code
+    assert load_train(tmp_path).ingredients[0] == ["stale"]
+    assert capsys.readouterr().out == ""
+
+
+def test_importing_evaluate_leaves_matplotlib_alone():
+    """A notebook that imports `evaluate` keeps its own backend and plot style."""
+    code = (
+        "import matplotlib\n"
+        "before = dict(matplotlib.rcParams)\n"
+        "import whats_cooking.evaluate\n"
+        "assert matplotlib.get_backend().lower() == 'svg', matplotlib.get_backend()\n"
+        "assert dict(matplotlib.rcParams) == before\n"
+    )
+    env = {**os.environ, "MPLBACKEND": "svg"}
+    done = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def test_saving_figures_leaves_the_plot_style_alone(toy, tmp_path):
+    import matplotlib
+
+    from whats_cooking.evaluate import plot_confusion, plot_roc
+
+    before = dict(matplotlib.rcParams)
+    result = evaluate(MultinomialNB(), "toy_nb", data=toy, save=False)
+    plot_roc(result, tmp_path / "roc.png")
+    plot_confusion(result, tmp_path / "confusion.png")
+    assert (tmp_path / "roc.png").stat().st_size > 0
+    assert (tmp_path / "confusion.png").stat().st_size > 0
+    assert dict(matplotlib.rcParams) == before

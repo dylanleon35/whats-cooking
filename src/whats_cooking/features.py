@@ -30,7 +30,8 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.pipeline import FeatureUnion
 
-from whats_cooking.clean import clean_dataframe
+from whats_cooking import canonical, clean
+from whats_cooking.paths import repo_root
 
 FEATURE_KINDS = ("ingredients", "words", "both")
 
@@ -71,23 +72,39 @@ def make_vectorizer(kind: str = "both", min_df: int = 2):
     )
 
 
+def _is_fresh(processed: Path, raw: Path) -> bool:
+    """True if `processed` was written after the raw file and the cleaning code
+    last changed, so it holds what cleaning the raw file now would give."""
+    sources = [raw, Path(clean.__file__), Path(canonical.__file__)]
+    return processed.stat().st_mtime > max(s.stat().st_mtime for s in sources)
+
+
 def _load(name: str, data_dir: Path) -> pd.DataFrame:
+    raw = data_dir / f"{name}.json"
     processed = data_dir / "processed" / f"{name}.json"
     if processed.exists():
-        return pd.read_json(processed)
-    # Not written yet by `python -m whats_cooking.clean`: clean on the fly.
-    return clean_dataframe(pd.read_json(data_dir / f"{name}.json"))
+        if not raw.exists() or _is_fresh(processed, raw):
+            return pd.read_json(processed)
+        # Scoring on recipes cleaned by old code would give numbers that can't
+        # be compared with a teammate's, so clean again instead.
+        print(
+            f"{processed} is older than the raw data or the cleaning code; "
+            "cleaning again from the raw file. Run `python -m whats_cooking.clean` "
+            "to update it."
+        )
+    # Not written yet by `python -m whats_cooking.clean`, or out of date.
+    return clean.clean_dataframe(pd.read_json(raw))
 
 
 def find_data_dir() -> Path:
-    """Find the project's data/ folder from the repo root or from notebooks/."""
-    for candidate in (Path("data"), Path("../data")):
-        if (candidate / "train.json").exists():
-            return candidate
-    raise FileNotFoundError(
-        "Couldn't find data/train.json. Put train.json and test.json from Kaggle "
-        "in the data/ folder at the top of the repo."
-    )
+    """The project's data/ folder, whatever directory the code is run from."""
+    data_dir = repo_root() / "data"
+    if not (data_dir / "train.json").exists():
+        raise FileNotFoundError(
+            f"Couldn't find {data_dir / 'train.json'}. Put train.json and test.json "
+            "from Kaggle in the data/ folder at the top of the repo."
+        )
+    return data_dir
 
 
 def load_train(data_dir: Path | None = None) -> pd.DataFrame:
