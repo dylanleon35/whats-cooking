@@ -284,6 +284,23 @@ majority-class baseline. Their macro F1 scores were lower than their overall
 accuracy, reflecting weaker performance on some cuisines when each cuisine
 counts equally.
 
+**Kaggle test score.** We trained logistic regression on all 39,774 labeled
+recipes, predicted the 9,944 test recipes (`make_submission` in
+`src/whats_cooking/evaluate.py`) and submitted the predictions to Kaggle as a
+late submission. It scored **79.37%** accuracy, 0.27 points below the
+cross-validation estimate, so cross-validation predicts test performance well.
+
+| | Accuracy |
+|---|---:|
+| Leaderboard #1 | 83.22% |
+| Leaderboard #100 | 81.09% |
+| **Our logistic regression (Kaggle test set)** | **79.37%** |
+| Leaderboard median | 78.26% |
+
+That score would rank about 312th of the competition's 1,388 teams (top 22%).
+Late submissions are scored but not added to the leaderboard, which closed in
+2015.
+
 [Naive Bayes ROC curves](reports/figures/roc_naive_bayes.png) ·
 [Logistic regression ROC curves](reports/figures/roc_logistic_regression.png)
 
