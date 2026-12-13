@@ -247,14 +247,175 @@ random guessing.
 Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
 `tests/test_evaluate.py`.
 
-## Reproducing
+## 4. Logistic regression and Multinomial Naive Bayes
 
-Requires [uv](https://docs.astral.sh/uv/) and a Kaggle API token in
-`~/.kaggle/`.
+Both models use TF-IDF features for whole ingredients and individual words.
+We evaluated them on the same five stratified folds of the 39,774 labeled
+recipes, using the procedure in Section 3.2.
+
+### 4.1 How the models work
+
+**Multinomial Naive Bayes** learns how common each feature is within each
+cuisine. It combines the evidence from a recipe's ingredients with the
+training frequency of each cuisine to predict the most likely label. The
+model assumes features are independent within a cuisine, so related features
+such as "fish sauce" and "sauce" can reinforce the same evidence. Smoothing
+gives unseen feature–cuisine combinations a nonzero probability. Of the five
+smoothing values tested, `alpha=0.1` gave the best accuracy, macro F1, and
+macro AUC. We selected it on the same folds used to report its scores, so
+those scores may be slightly optimistic.
+
+**Logistic regression** learns a weight for each feature and cuisine. For
+each recipe, it combines the TF-IDF values with those weights, converts the
+resulting scores to probabilities across the 20 cuisines, and predicts the
+cuisine with the highest probability. We kept the default regularization
+and set `max_iter=1000` to give the optimizer more iterations to converge.
+
+### 4.2 Cross-validation results
+
+| Model | Accuracy | Macro F1 | Macro AUC |
+|---|---:|---:|---:|
+| Multinomial Naive Bayes (`alpha=0.1`) | 76.08% | 0.6865 | 0.9697 |
+| Logistic regression | **79.64%** | **0.7254** | **0.9771** |
+
+Logistic regression scored higher on all three metrics, with a 3.56 percentage
+point accuracy gain over Naive Bayes. Both models exceeded the 19.7%
+majority-class baseline. Their macro F1 scores were lower than their overall
+accuracy, reflecting weaker performance on some cuisines when each cuisine
+counts equally.
+
+**Kaggle test score.** We trained logistic regression on all 39,774 labeled
+recipes, predicted the 9,944 test recipes (`make_submission` in
+`src/whats_cooking/evaluate.py`) and submitted the predictions to Kaggle as a
+late submission. It scored **79.37%** accuracy, 0.27 points below the
+cross-validation estimate, so cross-validation predicts test performance well.
+
+| | Accuracy |
+|---|---:|
+| Leaderboard #1 | 83.22% |
+| Leaderboard #100 | 81.09% |
+| **Our logistic regression (Kaggle test set)** | **79.37%** |
+| Leaderboard median | 78.26% |
+
+That score would rank about 312th of the competition's 1,388 teams (top 22%).
+Late submissions are scored but not added to the leaderboard, which closed in
+2015.
+
+[Naive Bayes ROC curves](reports/figures/roc_naive_bayes.png) ·
+[Logistic regression ROC curves](reports/figures/roc_logistic_regression.png)
+
+### 4.3 Hardest cuisines
+
+Recall measures the share of a cuisine's recipes that the model correctly
+identifies. These were the five cuisines with the lowest logistic regression
+recall, and Naive Bayes also struggled with them.
+
+| Cuisine | Recipes | Naive Bayes recall | Logistic regression recall |
+|---|---:|---:|---:|
+| Russian | 489 | 46.22% | 42.94% |
+| British | 804 | 44.90% | 44.90% |
+| Spanish | 989 | 46.92% | 49.24% |
+| Irish | 667 | 52.17% | 50.07% |
+| Brazilian | 467 | 51.82% | 56.32% |
+
+Each of these cuisines had fewer than 1,000 recipes. In the logistic
+regression confusion matrix, common mix-ups included Russian recipes
+predicted as French, Spanish as Italian, Brazilian as Mexican, and British
+or Irish as Southern US or French. Shared ingredients may help explain
+these errors.
+
+[Logistic regression confusion matrix](reports/figures/confusion_logistic_regression.png)
+
+## Environment setup
+
+The project uses [uv](https://docs.astral.sh/uv/) to manage Python and its
+packages. `uv sync` installs the exact versions recorded in `uv.lock`, so
+everyone runs the same code on the same library versions.
+
+**Quick start:** run the setup script from the top folder of the repo. It
+installs uv if needed, installs the packages, then walks you through getting
+the Kaggle data, cleaning it and checking that everything works. It's safe to
+run again at any time, e.g. after a `git pull`; finished steps are skipped.
+
+- Windows: double-click `setup.bat`, or run `.\setup.bat` in a terminal.
+- macOS or Linux: run `./setup.sh`.
+
+The steps below do the same by hand.
+
+### 1. Install uv
+
+macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell, no admin rights needed):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+or `winget install --id=astral-sh.uv -e`. Close and reopen the terminal
+afterwards so `uv` is on your PATH.
+
+### 2. Create the environment
+
+From the top folder of the repo:
 
 ```bash
 uv sync
-uv run kaggle competitions download -c whats-cooking -p data   # then unzip into data/
+```
+
+This downloads Python 3.13 if needed and installs every package into a `.venv`
+folder. There is no environment to activate: put `uv run` in front of a
+command to run it inside the environment, e.g. `uv run pytest`.
+
+### 3. Get the data
+
+Put a Kaggle API token (kaggle.com → Settings → API → Create New Token) at
+`~/.kaggle/kaggle.json`, or `%USERPROFILE%\.kaggle\kaggle.json` on Windows,
+and accept the competition's rules on its Kaggle page. Then:
+
+```bash
+uv run kaggle competitions download -c whats-cooking -p data
+uv run python -m zipfile -e data/whats-cooking.zip data   # unzip; works on every OS
+uv run python -m whats_cooking.clean                      # writes data/processed/{train,test}.json
+```
+
+If the download unpacks to `train.json.zip` and `test.json.zip`, unzip those
+the same way, so that `data/train.json` and `data/test.json` exist. Or copy
+those two files into `data/` by hand before the last step.
+
+### 4. Open the notebooks
+
+```bash
+uv run jupyter lab
+```
+
+In VS Code, choose `.venv/bin/python` (`.venv\Scripts\python.exe` on Windows)
+as the notebook kernel instead.
+
+### Tips
+
+- **Coming from Anaconda:** run `conda deactivate` until no environment name
+  such as `(base)` shows in the prompt. uv doesn't need conda, and mixing the
+  two makes it unclear which Python is running.
+- **Windows and OneDrive:** keep the repo outside OneDrive-synced folders such
+  as Documents or Desktop. Syncing the thousands of files in `.venv` is slow and
+  can lock files during installs.
+- **After every `git pull`:** run `uv sync` again in case the packages changed.
+  If the cleaning code (`clean.py`, `canonical.py`) changed, also rerun
+  `uv run python -m whats_cooking.clean` once; until then, loading the data
+  re-cleans it from scratch each time (about 20 seconds).
+
+## Reproducing
+
+Set up the environment and download the data first (see
+[Environment setup](#environment-setup)).
+
+```bash
+uv sync
 uv run python -m whats_cooking.clean     # writes data/processed/{train,test}.json
 uv run python -m whats_cooking.figures   # writes reports/figures/*.png
 uv run python -c "from sklearn.dummy import DummyClassifier; from whats_cooking.evaluate import evaluate; evaluate(DummyClassifier(), 'baseline_most_common')"
