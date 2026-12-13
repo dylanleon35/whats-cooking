@@ -9,7 +9,6 @@ install uv and the packages first. Safe to run again: finished steps are skipped
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -22,6 +21,15 @@ RULES_URL = f"https://www.kaggle.com/competitions/{COMPETITION}/rules"
 TOKEN_URL = "https://www.kaggle.com/settings"  # API section
 
 ASSUME_DEFAULTS = False
+
+# Ways the Kaggle tool (this version and older ones) says it isn't signed in.
+NOT_SIGNED_IN = (
+    "authentication required",
+    "you must authenticate",
+    "could not find kaggle.json",
+    "401",
+    "unauthorized",
+)
 
 
 # ---------------------------------------------------------------- talking
@@ -135,17 +143,27 @@ def unzip_everything() -> None:
             ok(f"Unzipped {archive.name}")
 
 
+def write_private(target: Path, data: bytes) -> None:
+    """Write a secret file that only this user can read, from the first byte."""
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":  # Windows keeps files in the user folder private already
+        target.write_bytes(data)
+        return
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        os.fchmod(fd, 0o600)  # also when the file already existed with wider access
+        f.write(data)
+
+
 def save_api_token() -> bool:
     """Save an API token pasted from Kaggle's settings page where the Kaggle tool reads it."""
     info(f"On {TOKEN_URL}, under API, click 'Generate New Token' and copy it.")
     token = ask("Paste the token here (Enter to go back)")
     if not token:
         return False
+    # The Kaggle tool reads tokens from ~/.kaggle whatever KAGGLE_CONFIG_DIR says.
     target = Path.home() / ".kaggle" / "access_token"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(token + "\n")
-    if os.name != "nt":
-        target.chmod(0o600)  # keep it private
+    write_private(target, (token + "\n").encode())
     ok(f"Saved the token to {target}")
     return True
 
@@ -163,10 +181,7 @@ def install_legacy_key() -> bool:
         if source.is_dir():
             source = source / "kaggle.json"
         if source.is_file():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-            if os.name != "nt":
-                target.chmod(0o600)  # the Kaggle tool warns about a key others can read
+            write_private(target, source.read_bytes())
             ok(f"Copied the key to {target}")
             return True
         warn(f"No file at {source}.")
@@ -210,7 +225,7 @@ def download_data() -> bool:
             info(output.strip()[-500:])
             return False
         text = output.lower()
-        if "authentication required" in text or "401" in text or "unauthorized" in text:
+        if any(sign in text for sign in NOT_SIGNED_IN):
             if tried_signing_in:
                 warn("Kaggle didn't accept those sign-in details. Try another way, or a new token.")
             if not log_in_to_kaggle():
@@ -221,7 +236,10 @@ def download_data() -> bool:
             warn("Kaggle refused the download: your account hasn't accepted the")
             info(f"competition rules yet. Open {RULES_URL},")
             info("click 'Late Submission' or 'Join Competition', accept the rules, then")
-            if confirm("Try the download again?"):
+            # Retry only on a real "yes": with nobody answering (--yes, or the
+            # keyboard input ran out at this question) it would retry forever.
+            again = not ASSUME_DEFAULTS and confirm("Try the download again?")
+            if again and not ASSUME_DEFAULTS:
                 continue
             return False
         warn("The download failed. The Kaggle tool said:")
