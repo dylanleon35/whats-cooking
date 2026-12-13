@@ -247,6 +247,68 @@ random guessing.
 Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
 `tests/test_evaluate.py`.
 
+## 4. Logistic regression and Multinomial Naive Bayes
+
+Both models use TF-IDF features for whole ingredients and individual words.
+We evaluated them on the same five stratified folds of the 39,774 labeled
+recipes, using the procedure in Section 3.2.
+
+### 4.1 How the models work
+
+**Multinomial Naive Bayes** learns how common each feature is within each
+cuisine. It combines the evidence from a recipe's ingredients with the
+training frequency of each cuisine to predict the most likely label. The
+model assumes features are independent within a cuisine, so related features
+such as "fish sauce" and "sauce" can reinforce the same evidence. Smoothing
+gives unseen feature–cuisine combinations a nonzero probability. Of the five
+smoothing values tested, `alpha=0.1` gave the best accuracy, macro F1, and
+macro AUC. We selected it on the same folds used to report its scores, so
+those scores may be slightly optimistic.
+
+**Logistic regression** learns a weight for each feature and cuisine. For
+each recipe, it combines the TF-IDF values with those weights, converts the
+resulting scores to probabilities across the 20 cuisines, and predicts the
+cuisine with the highest probability. We kept the default regularization
+and set `max_iter=1000` to give the optimizer more iterations to converge.
+
+### 4.2 Cross-validation results
+
+| Model | Accuracy | Macro F1 | Macro AUC |
+|---|---:|---:|---:|
+| Multinomial Naive Bayes (`alpha=0.1`) | 76.08% | 0.6865 | 0.9697 |
+| Logistic regression | **79.64%** | **0.7254** | **0.9771** |
+
+Logistic regression scored higher on all three metrics, with a 3.56 percentage
+point accuracy gain over Naive Bayes. Both models exceeded the 19.7%
+majority-class baseline. Their macro F1 scores were lower than their overall
+accuracy, reflecting weaker performance on some cuisines when each cuisine
+counts equally.
+
+[Naive Bayes ROC curves](reports/figures/roc_naive_bayes.png) ·
+[Logistic regression ROC curves](reports/figures/roc_logistic_regression.png)
+
+### 4.3 Hardest cuisines
+
+Recall measures the share of a cuisine's recipes that the model correctly
+identifies. These were the five cuisines with the lowest logistic regression
+recall, and Naive Bayes also struggled with them.
+
+| Cuisine | Recipes | Naive Bayes recall | Logistic regression recall |
+|---|---:|---:|---:|
+| Russian | 489 | 46.22% | 42.94% |
+| British | 804 | 44.90% | 44.90% |
+| Spanish | 989 | 46.92% | 49.24% |
+| Irish | 667 | 52.17% | 50.07% |
+| Brazilian | 467 | 51.82% | 56.32% |
+
+Each of these cuisines had fewer than 1,000 recipes. In the logistic
+regression confusion matrix, common mix-ups included Russian recipes
+predicted as French, Spanish as Italian, Brazilian as Mexican, and British
+or Irish as Southern US or French. Shared ingredients may help explain
+these errors.
+
+[Logistic regression confusion matrix](reports/figures/confusion_logistic_regression.png)
+
 ## Environment setup
 
 The project uses [uv](https://docs.astral.sh/uv/) to manage Python and its
