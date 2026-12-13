@@ -1,0 +1,97 @@
+# Checks the setup scripts on a real Windows machine, starting the way most of
+# the team does: with Anaconda installed and its base environment active.
+name: Windows setup
+
+on:
+  pull_request:
+    paths:
+      - "setup.*"
+      - "scripts/install.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/windows-setup.yml"
+  workflow_dispatch:
+
+jobs:
+  from-anaconda:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      # 1. The "before" state: Anaconda's base environment, active, with the
+      #    packages a teammate would have installed for the notebooks.
+      - name: Install Anaconda (Miniconda, base environment active)
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniconda-version: latest
+          auto-activate-base: true
+          activate-environment: ""
+
+      - name: Set up the project the Anaconda way
+        run: |
+          conda install --yes --quiet scikit-learn pandas matplotlib jupyter
+          Write-Host "CONDA_PREFIX=$env:CONDA_PREFIX"
+          python -c "import sys, sklearn; print('python:', sys.executable, '| scikit-learn', sklearn.__version__)"
+          if (-not $env:CONDA_PREFIX) { throw "Anaconda's base environment isn't active" }
+
+      # 2. Switch to uv by running the setup the way a teammate would: setup.bat,
+      #    from a terminal where Anaconda is still active, on a machine without
+      #    uv, and with nobody at the keyboard (every question takes its default).
+      - name: Make some stand-in Kaggle data
+        run: |
+          New-Item -ItemType Directory -Force data | Out-Null
+          '[{"id": 1, "cuisine": "thai", "ingredients": ["Fish Sauce", "lime"]},
+            {"id": 2, "cuisine": "italian", "ingredients": ["2 cups pasta", "Parmesan Cheese"]}]' |
+            Set-Content data/train.json
+          '[{"id": 3, "ingredients": ["fish sauce", "basil"]}]' | Set-Content data/test.json
+
+      - name: Run setup.bat (first time)
+        run: |
+          # Hide any uv the runner already has, so the install step is tested.
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'uv.exe')) }) -join ';'
+          if (Get-Command uv -ErrorAction SilentlyContinue) { throw "uv is still on PATH" }
+          cmd /c "type nul | setup.bat" 2>&1 | Tee-Object -FilePath first-run.log
+          if ($LASTEXITCODE -ne 0) { throw "setup.bat failed with exit code $LASTEXITCODE" }
+
+      - name: Check the first run
+        run: |
+          $log = Get-Content first-run.log -Raw
+          $uv = Join-Path $HOME ".local\bin\uv.exe"
+          if (-not (Test-Path $uv)) { throw "uv wasn't installed at $uv" }
+          if (-not (Test-Path ".venv\Scripts\python.exe")) { throw "no .venv was created" }
+          if ($log -notmatch "Anaconda environment is active") { throw "no warning about Anaconda" }
+          if (-not (Test-Path "data\processed\train.json")) { throw "the data wasn't cleaned" }
+          if ($log -notmatch "All tests passed") { throw "the tests didn't pass" }
+          # uv must use the project's environment, not Anaconda's Python.
+          $prefix = & $uv run python -c "import sys; print(sys.prefix)"
+          Write-Host "uv run uses: $prefix"
+          if ($prefix -notlike "*\.venv") { throw "uv run used $prefix instead of .venv" }
+          & $uv run python -c "import whats_cooking.evaluate, sklearn; print('imports ok, scikit-learn', sklearn.__version__)"
+
+      - name: Run setup.bat again (everything already done)
+        run: |
+          $env:Path = "$HOME\.local\bin;$env:Path"
+          cmd /c "type nul | setup.bat" 2>&1 | Tee-Object -FilePath second-run.log
+          if ($LASTEXITCODE -ne 0) { throw "setup.bat failed with exit code $LASTEXITCODE" }
+          $log = Get-Content second-run.log -Raw
+          if ($log -notmatch "already there") { throw "the data step didn't recognise the data" }
+          if ($log -notmatch "is up to date") { throw "the cleaning step ran again" }
+
+      - name: Run setup without data (the skip path)
+        run: |
+          $env:Path = "$HOME\.local\bin;$env:Path"
+          Remove-Item -Recurse -Force data
+          cmd /c "type nul | setup.bat" 2>&1 | Tee-Object -FilePath no-data.log
+          if ($LASTEXITCODE -ne 0) { throw "setup.bat failed with exit code $LASTEXITCODE" }
+          if ((Get-Content no-data.log -Raw) -notmatch "Skipped") { throw "the data step wasn't skipped" }
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-logs
+          path: "*.log"

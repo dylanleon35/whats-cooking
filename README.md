@@ -309,14 +309,96 @@ these errors.
 
 [Logistic regression confusion matrix](reports/figures/confusion_logistic_regression.png)
 
-## Reproducing
+## Environment setup
 
-Requires [uv](https://docs.astral.sh/uv/) and a Kaggle API token in
-`~/.kaggle/`.
+The project uses [uv](https://docs.astral.sh/uv/) to manage Python and its
+packages. `uv sync` installs the exact versions recorded in `uv.lock`, so
+everyone runs the same code on the same library versions.
+
+**Quick start:** run the setup script from the top folder of the repo. It
+installs uv if needed, installs the packages, then walks you through getting
+the Kaggle data, cleaning it and checking that everything works. It's safe to
+run again at any time, e.g. after a `git pull`; finished steps are skipped.
+
+- Windows: double-click `setup.bat`, or run `.\setup.bat` in a terminal.
+- macOS or Linux: run `./setup.sh`.
+
+The steps below do the same by hand.
+
+### 1. Install uv
+
+macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell, no admin rights needed):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+or `winget install --id=astral-sh.uv -e`. Close and reopen the terminal
+afterwards so `uv` is on your PATH.
+
+### 2. Create the environment
+
+From the top folder of the repo:
 
 ```bash
 uv sync
-uv run kaggle competitions download -c whats-cooking -p data   # then unzip into data/
+```
+
+This downloads Python 3.13 if needed and installs every package into a `.venv`
+folder. There is no environment to activate: put `uv run` in front of a
+command to run it inside the environment, e.g. `uv run pytest`.
+
+### 3. Get the data
+
+Put a Kaggle API token (kaggle.com → Settings → API → Create New Token) at
+`~/.kaggle/kaggle.json`, or `%USERPROFILE%\.kaggle\kaggle.json` on Windows,
+and accept the competition's rules on its Kaggle page. Then:
+
+```bash
+uv run kaggle competitions download -c whats-cooking -p data
+uv run python -m zipfile -e data/whats-cooking.zip data   # unzip; works on every OS
+uv run python -m whats_cooking.clean                      # writes data/processed/{train,test}.json
+```
+
+If the download unpacks to `train.json.zip` and `test.json.zip`, unzip those
+the same way, so that `data/train.json` and `data/test.json` exist. Or copy
+those two files into `data/` by hand before the last step.
+
+### 4. Open the notebooks
+
+```bash
+uv run jupyter lab
+```
+
+In VS Code, choose `.venv/bin/python` (`.venv\Scripts\python.exe` on Windows)
+as the notebook kernel instead.
+
+### Tips
+
+- **Coming from Anaconda:** run `conda deactivate` until no environment name
+  such as `(base)` shows in the prompt. uv doesn't need conda, and mixing the
+  two makes it unclear which Python is running.
+- **Windows and OneDrive:** keep the repo outside OneDrive-synced folders such
+  as Documents or Desktop. Syncing the thousands of files in `.venv` is slow and
+  can lock files during installs.
+- **After every `git pull`:** run `uv sync` again in case the packages changed.
+  If the cleaning code (`clean.py`, `canonical.py`) changed, also rerun
+  `uv run python -m whats_cooking.clean` once; until then, loading the data
+  re-cleans it from scratch each time (about 20 seconds).
+
+## Reproducing
+
+Set up the environment and download the data first (see
+[Environment setup](#environment-setup)).
+
+```bash
+uv sync
 uv run python -m whats_cooking.clean     # writes data/processed/{train,test}.json
 uv run python -m whats_cooking.figures   # writes reports/figures/*.png
 uv run python -c "from sklearn.dummy import DummyClassifier; from whats_cooking.evaluate import evaluate; evaluate(DummyClassifier(), 'baseline_most_common')"
