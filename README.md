@@ -247,6 +247,62 @@ random guessing.
 Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
 `tests/test_evaluate.py`.
 
+
+## 6. Model comparison and conclusion
+
+This section will bring the individual model results together after they are
+merged. The comparison notebook reads the saved results in
+`reports/results/` and produces tables and figures without retraining the
+models. Final findings are pending the remaining model results.
+
+### 6.1 Evaluation overview
+
+Use the shared five-fold stratified cross-validation procedure from Section 3.
+Accuracy is the main metric; macro F1 and macro AUC help assess performance
+across all 20 cuisines. Confirm that each result uses the same training data
+and folds, and record the feature configuration for each model.
+
+### 6.2 Overall model performance
+
+- Add a table of mean accuracy, accuracy standard deviation, macro F1, macro
+  AUC, micro AUC and feature configuration for each model.
+- Report the accuracy gain over the majority-class baseline in percentage
+  points.
+
+### 6.3 ROC and fold consistency
+
+- Compare the macro ROC curves and AUCs.
+- Discuss variation across the five folds without treating small differences
+  as proof that one model is better.
+
+### 6.4 Per-cuisine performance and error analysis
+
+- Compare F1 across cuisines, including the smaller classes.
+- Identify frequent misclassifications and discuss possible ingredient
+  overlap, supported by the confusion matrices.
+
+### 6.5 Computational efficiency
+
+- Compare accuracy with total cross-validation runtime.
+- Note differences in hardware, settings or feature configurations.
+
+### 6.6 Final model selection
+
+- Identify the strongest model once all results are available.
+- Explain the choice using accuracy, macro F1, macro AUC, fold consistency
+  and observed trade-offs.
+
+### 6.7 Limitations and conclusion
+
+- Discuss class imbalance, ambiguous labels, duplicate ingredient sets,
+  ingredient-only features and the lack of public test labels.
+- Summarize the findings and suggest improvements based on the actual results.
+
+Run `notebooks/06_model_comparison.ipynb` after the result files have been
+merged. Set `SAVE_FIGURES = True` to save comparison figures in
+`reports/figures/` for the final report. The notebook requires only the
+saved JSON results, not the Kaggle data or model training.
+
 ## Reproducing
 
 Requires [uv](https://docs.astral.sh/uv/) and a Kaggle API token in
