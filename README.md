@@ -247,70 +247,338 @@ random guessing.
 Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
 `tests/test_evaluate.py`.
 
+## 4. Logistic regression and Multinomial Naive Bayes
+
+Both models use TF-IDF features for whole ingredients and individual words.
+We evaluated them on the same five stratified folds of the 39,774 labeled
+recipes, using the procedure in Section 3.2.
+
+### 4.1 How the models work
+
+**Multinomial Naive Bayes** learns how common each feature is within each
+cuisine. It combines the evidence from a recipe's ingredients with the
+training frequency of each cuisine to predict the most likely label. The
+model assumes features are independent within a cuisine, so related features
+such as "fish sauce" and "sauce" can reinforce the same evidence. Smoothing
+gives unseen feature–cuisine combinations a nonzero probability. Of the five
+smoothing values tested, `alpha=0.1` gave the best accuracy, macro F1, and
+macro AUC. We selected it on the same folds used to report its scores, so
+those scores may be slightly optimistic.
+
+**Logistic regression** learns a weight for each feature and cuisine. For
+each recipe, it combines the TF-IDF values with those weights, converts the
+resulting scores to probabilities across the 20 cuisines, and predicts the
+cuisine with the highest probability. We kept the default regularization
+and set `max_iter=1000` to give the optimizer more iterations to converge.
+
+### 4.2 Cross-validation results
+
+| Model | Accuracy | Macro F1 | Macro AUC |
+|---|---:|---:|---:|
+| Multinomial Naive Bayes (`alpha=0.1`) | 76.08% | 0.6865 | 0.9697 |
+| Logistic regression | **79.64%** | **0.7254** | **0.9771** |
+
+Logistic regression scored higher on all three metrics, with a 3.56 percentage
+point accuracy gain over Naive Bayes. Both models exceeded the 19.7%
+majority-class baseline. Their macro F1 scores were lower than their overall
+accuracy, reflecting weaker performance on some cuisines when each cuisine
+counts equally.
+
+**Kaggle test score.** We trained logistic regression on all 39,774 labeled
+recipes, predicted the 9,944 test recipes (`make_submission` in
+`src/whats_cooking/evaluate.py`) and submitted the predictions to Kaggle as a
+late submission. It scored **79.37%** accuracy, 0.27 points below the
+cross-validation estimate, so cross-validation predicts test performance well.
+
+| | Accuracy |
+|---|---:|
+| Leaderboard #1 | 83.22% |
+| Leaderboard #100 | 81.09% |
+| **Our logistic regression (Kaggle test set)** | **79.37%** |
+| Leaderboard median | 78.26% |
+
+That score would rank about 312th of the competition's 1,388 teams (top 22%).
+Late submissions are scored but not added to the leaderboard, which closed in
+2015.
+
+[Naive Bayes ROC curves](reports/figures/roc_naive_bayes.png) ·
+[Logistic regression ROC curves](reports/figures/roc_logistic_regression.png)
+
+### 4.3 Hardest cuisines
+
+Recall measures the share of a cuisine's recipes that the model correctly
+identifies. These were the five cuisines with the lowest logistic regression
+recall, and Naive Bayes also struggled with them.
+
+| Cuisine | Recipes | Naive Bayes recall | Logistic regression recall |
+|---|---:|---:|---:|
+| Russian | 489 | 46.22% | 42.94% |
+| British | 804 | 44.90% | 44.90% |
+| Spanish | 989 | 46.92% | 49.24% |
+| Irish | 667 | 52.17% | 50.07% |
+| Brazilian | 467 | 51.82% | 56.32% |
+
+Each of these cuisines had fewer than 1,000 recipes. In the logistic
+regression confusion matrix, common mix-ups included Russian recipes
+predicted as French, Spanish as Italian, Brazilian as Mexican, and British
+or Irish as Southern US or French. Shared ingredients may help explain
+these errors.
+
+[Logistic regression confusion matrix](reports/figures/confusion_logistic_regression.png)
 
 ## 6. Model comparison and conclusion
 
-This section will bring the individual model results together after they are
-merged. The comparison notebook reads the saved results in
-`reports/results/` and produces tables and figures without retraining the
-models. Final findings are pending the remaining model results.
-
 ### 6.1 Evaluation overview
 
-Use the shared five-fold stratified cross-validation procedure from Section 3.
-Accuracy is the main metric; macro F1 and macro AUC help assess performance
-across all 20 cuisines. Confirm that each result uses the same training data
-and folds, and record the feature configuration for each model.
+We compared the four trained models and the majority-class baseline using
+the five stratified cross-validation folds described in Section 3. Each
+model used both whole-ingredient and individual-word TF-IDF features. The
+results below come from the saved JSON files for all 39,774 labeled recipes.
+
+Our main metric is accuracy since it is also the metric used by Kaggle.
+We included macro F1 and macro AUC because the number of recipes varies
+quite a bit between cuisines. The comparison was generated with
+[`notebooks/06_model_comparison.ipynb`](notebooks/06_model_comparison.ipynb).
 
 ### 6.2 Overall model performance
 
-- Add a table of mean accuracy, accuracy standard deviation, macro F1, macro
-  AUC, micro AUC and feature configuration for each model.
-- Report the accuracy gain over the majority-class baseline in percentage
-  points.
+| Model | Accuracy | Fold SD (pp) | Macro F1 | Macro AUC | Micro AUC | Gain over baseline (pp) |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic regression | **79.64%** | 0.28 | **0.7254** | **0.9771** | **0.9848** | +59.93 |
+| Multinomial Naive Bayes | 76.08% | 0.32 | 0.6865 | 0.9697 | 0.9785 | +56.37 |
+| Random forest | 75.91% | 0.31 | 0.6654 | 0.9689 | 0.9786 | +56.20 |
+| Decision tree | 62.84% | 0.58 | 0.5140 | 0.7435 | 0.8046 | +43.13 |
+| Majority-class baseline | 19.71% | 0.01 | 0.0165 | 0.4996 | 0.7493 | 0.00 |
+
+SD is the standard deviation across folds; pp means percentage points.
+The gains are calculated before rounding.
+
+![Accuracy comparison](reports/figures/comparison_accuracy.png)
+
+All four trained models performed better than the baseline. Logistic
+regression had the highest accuracy, outperforming Naive Bayes by 3.56
+percentage points. Random forest improved on the decision tree by 13.07
+points, but still fell short of both logistic regression and Naive Bayes.
+The difference between Naive Bayes and random forest was only 0.17 points,
+so accuracy alone does not give us much reason to prefer one over the other.
+Naive Bayes did have a higher macro F1 score.
+
+One possible reason the two linear models did well is that the TF-IDF
+representation is sparse and contains a large number of features. Logistic
+regression can combine the weights of many features at once, while a tree
+has to learn a series of individual splits. The improvement from a single
+tree to a forest suggests that combining trees helps, although it was not
+enough to outperform the other models in this experiment.
+
+[Comparison of F1 and AUC](reports/figures/comparison_metrics.png)
 
 ### 6.3 ROC and fold consistency
 
-- Compare the macro ROC curves and AUCs.
-- Discuss variation across the five folds without treating small differences
-  as proof that one model is better.
+![Macro ROC comparison](reports/figures/comparison_macro_roc.png)
+
+Logistic regression also had the highest macro AUC at 0.9771. Naive Bayes
+and random forest were fairly close, while the decision tree had a much
+lower AUC of 0.7435. This suggests that the top three models generally
+ranked recipes of the correct cuisine well, even when their final
+predictions were wrong. The majority-class baseline had a macro AUC
+close to 0.5 despite its higher micro AUC, which is why looking at both
+types of AUC is useful.
+
+Logistic regression was also the most consistent of the four trained
+models. Its accuracy ranged from 79.26% to 80.13% across the five folds,
+with a standard deviation of 0.28 points. The decision tree varied the
+most (0.58 points). These values describe the spread across the folds;
+they are not confidence intervals or proof of statistical significance.
+
+[Accuracy across the five folds](reports/figures/comparison_fold_accuracy.png)
 
 ### 6.4 Per-cuisine performance and error analysis
 
-- Compare F1 across cuisines, including the smaller classes.
-- Identify frequent misclassifications and discuss possible ingredient
-  overlap, supported by the confusion matrices.
+![F1 scores by cuisine and model](reports/figures/comparison_per_cuisine_f1.png)
+
+The overall accuracy does not tell the whole story. For logistic regression,
+the F1 scores for Mexican, Indian and Italian were 0.9176, 0.8904 and 0.8531,
+respectively. Russian and British had F1 scores of only 0.5192 and 0.5205.
+Russian, British and Spanish were also the three cuisines with the lowest
+F1 scores in both Naive Bayes and random forest. These smaller classes
+have fewer examples for the models to learn from.
+
+The confusion matrix shows that cuisines are not misclassified evenly.
+Below are the five most frequent errors made by logistic regression.
+
+| Actual cuisine | Predicted cuisine | Recipes | Share of actual cuisine |
+|---|---|---:|---:|
+| French | Italian | 502 | 18.97% |
+| Italian | French | 331 | 4.22% |
+| Cajun/Creole | Southern US | 256 | 16.56% |
+| Greek | Italian | 206 | 17.53% |
+| Spanish | Italian | 185 | 18.71% |
+
+![Logistic regression confusion matrix, normalized by actual cuisine](reports/figures/comparison_leading_confusion.png)
+
+French and Italian were frequently confused in both directions. Italian
+was also a common incorrect prediction for Greek and Spanish recipes.
+Cajun/Creole and Southern US were another recurring mix-up. Some of these
+errors may be related to shared ingredients and the imbalance between
+classes, although the confusion matrices alone cannot confirm the cause.
+For example, random forest incorrectly classified 346 Spanish recipes as
+Italian (34.98% of the Spanish recipes), compared with 185 for logistic
+regression.
 
 ### 6.5 Computational efficiency
 
-- Compare accuracy with total cross-validation runtime.
-- Note differences in hardware, settings or feature configurations.
+| Model | Total CV evaluation time |
+|---|---:|
+| Majority-class baseline | 1.8 s |
+| Multinomial Naive Bayes | 2.8 s |
+| Logistic regression | 10.3 s |
+| Decision tree | 78.2 s |
+| Random forest | 320.0 s |
+
+Naive Bayes had the shortest recorded evaluation time among the trained
+models. Logistic regression took 10.3 seconds, which was still relatively
+short compared with the decision tree and random forest. Random forest
+took more than five minutes and did not offer an accuracy improvement
+over logistic regression or Naive Bayes.
+
+These times include feature extraction, model fitting and scoring over
+the five folds. They do not measure the time needed to predict a single
+recipe or the time spent tuning parameters. The runs may also have been
+performed on different computers, so the times are useful for a rough
+comparison rather than a controlled benchmark.
+
+[Accuracy versus evaluation time](reports/figures/comparison_runtime.png)
 
 ### 6.6 Final model selection
 
-- Identify the strongest model once all results are available.
-- Explain the choice using accuracy, macro F1, macro AUC, fold consistency
-  and observed trade-offs.
+Based on the four models evaluated, we would select logistic regression.
+It had the highest accuracy, macro F1 and macro AUC, as well as the lowest
+variation in accuracy among the trained models. Its evaluation time was
+also reasonable. Naive Bayes would be a good alternative if speed was
+the main concern.
+
+As reported in Section 4.2, logistic regression scored 79.37% on the
+Kaggle test set. This was only 0.27 percentage points below its
+cross-validation accuracy, giving us additional evidence that the model
+generalized well to unseen recipes. We do not have comparable Kaggle
+test scores for the other models in the saved results, so our overall
+comparison is based on cross-validation.
 
 ### 6.7 Limitations and conclusion
 
-- Discuss class imbalance, ambiguous labels, duplicate ingredient sets,
-  ingredient-only features and the lack of public test labels.
-- Summarize the findings and suggest improvements based on the actual results.
+There are some limitations to our results. The class distribution is
+uneven, some cuisines share similar ingredients, and a recipe's ingredient
+list does not always give enough information to determine its cuisine.
+Duplicate ingredient sets can also appear in different validation folds,
+as discussed in Section 2.4. In addition, several model settings were
+selected using the same folds used to report their results, which may
+make the scores slightly optimistic.
 
-Run `notebooks/06_model_comparison.ipynb` after the result files have been
-merged. Set `SAVE_FIGURES = True` to save comparison figures in
-`reports/figures/` for the final report. The notebook requires only the
-saved JSON results, not the Kaggle data or model training.
+For future work, we could test class weighting or other ways of
+addressing the smaller cuisines and compare the results using macro F1.
+Keeping duplicate ingredient sets in the same fold and using separate
+validation for parameter selection would give us a more reliable estimate
+of performance. Testing another linear classifier or adding ingredient
+combinations could also be useful.
 
-## Reproducing
+Overall, the results show that ingredient lists contain enough
+information to predict a recipe's cuisine with fairly good accuracy.
+Logistic regression performed best out of the four models we compared,
+reaching 79.64% cross-validation accuracy compared with 19.71% for the
+baseline. There is still room for improvement, especially for cuisines
+with fewer recipes or ingredients in common with other cuisines.
 
-Requires [uv](https://docs.astral.sh/uv/) and a Kaggle API token in
-`~/.kaggle/`.
+
+## Environment setup
+
+The project uses [uv](https://docs.astral.sh/uv/) to manage Python and its
+packages. `uv sync` installs the exact versions recorded in `uv.lock`, so
+everyone runs the same code on the same library versions.
+
+**Quick start:** run the setup script from the top folder of the repo. It
+installs uv if needed, installs the packages, then walks you through getting
+the Kaggle data, cleaning it and checking that everything works. It's safe to
+run again at any time, e.g. after a `git pull`; finished steps are skipped.
+
+- Windows: double-click `setup.bat`, or run `.\setup.bat` in a terminal.
+- macOS or Linux: run `./setup.sh`.
+
+The steps below do the same by hand.
+
+### 1. Install uv
+
+macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell, no admin rights needed):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+or `winget install --id=astral-sh.uv -e`. Close and reopen the terminal
+afterwards so `uv` is on your PATH.
+
+### 2. Create the environment
+
+From the top folder of the repo:
 
 ```bash
 uv sync
-uv run kaggle competitions download -c whats-cooking -p data   # then unzip into data/
+```
+
+This downloads Python 3.13 if needed and installs every package into a `.venv`
+folder. There is no environment to activate: put `uv run` in front of a
+command to run it inside the environment, e.g. `uv run pytest`.
+
+### 3. Get the data
+
+Put a Kaggle API token (kaggle.com → Settings → API → Create New Token) at
+`~/.kaggle/kaggle.json`, or `%USERPROFILE%\.kaggle\kaggle.json` on Windows,
+and accept the competition's rules on its Kaggle page. Then:
+
+```bash
+uv run kaggle competitions download -c whats-cooking -p data
+uv run python -m zipfile -e data/whats-cooking.zip data   # unzip; works on every OS
+uv run python -m whats_cooking.clean                      # writes data/processed/{train,test}.json
+```
+
+If the download unpacks to `train.json.zip` and `test.json.zip`, unzip those
+the same way, so that `data/train.json` and `data/test.json` exist. Or copy
+those two files into `data/` by hand before the last step.
+
+### 4. Open the notebooks
+
+```bash
+uv run jupyter lab
+```
+
+In VS Code, choose `.venv/bin/python` (`.venv\Scripts\python.exe` on Windows)
+as the notebook kernel instead.
+
+### Tips
+
+- **Coming from Anaconda:** run `conda deactivate` until no environment name
+  such as `(base)` shows in the prompt. uv doesn't need conda, and mixing the
+  two makes it unclear which Python is running.
+- **Windows and OneDrive:** keep the repo outside OneDrive-synced folders such
+  as Documents or Desktop. Syncing the thousands of files in `.venv` is slow and
+  can lock files during installs.
+- **After every `git pull`:** run `uv sync` again in case the packages changed.
+  If the cleaning code (`clean.py`, `canonical.py`) changed, also rerun
+  `uv run python -m whats_cooking.clean` once; until then, loading the data
+  re-cleans it from scratch each time (about 20 seconds).
+
+## Reproducing
+
+Set up the environment and download the data first (see
+[Environment setup](#environment-setup)).
+
+```bash
+uv sync
 uv run python -m whats_cooking.clean     # writes data/processed/{train,test}.json
 uv run python -m whats_cooking.figures   # writes reports/figures/*.png
 uv run python -c "from sklearn.dummy import DummyClassifier; from whats_cooking.evaluate import evaluate; evaluate(DummyClassifier(), 'baseline_most_common')"
