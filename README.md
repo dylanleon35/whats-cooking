@@ -326,6 +326,169 @@ these errors.
 
 [Logistic regression confusion matrix](reports/figures/confusion_logistic_regression.png)
 
+## 6. Model comparison and conclusion
+
+### 6.1 Evaluation overview
+
+We compared the four trained models and the majority-class baseline using
+the five stratified cross-validation folds described in Section 3. Each
+model used both whole-ingredient and individual-word TF-IDF features. The
+results below come from the saved JSON files for all 39,774 labeled recipes.
+
+Our main metric is accuracy since it is also the metric used by Kaggle.
+We included macro F1 and macro AUC because the number of recipes varies
+quite a bit between cuisines. The comparison was generated with
+[`notebooks/06_model_comparison.ipynb`](notebooks/06_model_comparison.ipynb).
+
+### 6.2 Overall model performance
+
+| Model | Accuracy | Fold SD (pp) | Macro F1 | Macro AUC | Micro AUC | Gain over baseline (pp) |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic regression | **79.64%** | 0.28 | **0.7254** | **0.9771** | **0.9848** | +59.93 |
+| Multinomial Naive Bayes | 76.08% | 0.32 | 0.6865 | 0.9697 | 0.9785 | +56.37 |
+| Random forest | 75.91% | 0.31 | 0.6654 | 0.9689 | 0.9786 | +56.20 |
+| Decision tree | 62.84% | 0.58 | 0.5140 | 0.7435 | 0.8046 | +43.13 |
+| Majority-class baseline | 19.71% | 0.01 | 0.0165 | 0.4996 | 0.7493 | 0.00 |
+
+SD is the standard deviation across folds; pp means percentage points.
+The gains are calculated before rounding.
+
+![Accuracy comparison](reports/figures/comparison_accuracy.png)
+
+All four trained models performed better than the baseline. Logistic
+regression had the highest accuracy, outperforming Naive Bayes by 3.56
+percentage points. Random forest improved on the decision tree by 13.07
+points, but still fell short of both logistic regression and Naive Bayes.
+The difference between Naive Bayes and random forest was only 0.17 points,
+so accuracy alone does not give us much reason to prefer one over the other.
+Naive Bayes did have a higher macro F1 score.
+
+One possible reason the two linear models did well is that the TF-IDF
+representation is sparse and contains a large number of features. Logistic
+regression can combine the weights of many features at once, while a tree
+has to learn a series of individual splits. The improvement from a single
+tree to a forest suggests that combining trees helps, although it was not
+enough to outperform the other models in this experiment.
+
+[Comparison of F1 and AUC](reports/figures/comparison_metrics.png)
+
+### 6.3 ROC and fold consistency
+
+![Macro ROC comparison](reports/figures/comparison_macro_roc.png)
+
+Logistic regression also had the highest macro AUC at 0.9771. Naive Bayes
+and random forest were fairly close, while the decision tree had a much
+lower AUC of 0.7435. This suggests that the top three models generally
+ranked recipes of the correct cuisine well, even when their final
+predictions were wrong. The majority-class baseline had a macro AUC
+close to 0.5 despite its higher micro AUC, which is why looking at both
+types of AUC is useful.
+
+Logistic regression was also the most consistent of the four trained
+models. Its accuracy ranged from 79.26% to 80.13% across the five folds,
+with a standard deviation of 0.28 points. The decision tree varied the
+most (0.58 points). These values describe the spread across the folds;
+they are not confidence intervals or proof of statistical significance.
+
+[Accuracy across the five folds](reports/figures/comparison_fold_accuracy.png)
+
+### 6.4 Per-cuisine performance and error analysis
+
+![F1 scores by cuisine and model](reports/figures/comparison_per_cuisine_f1.png)
+
+The overall accuracy does not tell the whole story. For logistic regression,
+the F1 scores for Mexican, Indian and Italian were 0.9176, 0.8904 and 0.8531,
+respectively. Russian and British had F1 scores of only 0.5192 and 0.5205.
+Russian, British and Spanish were also the three cuisines with the lowest
+F1 scores in both Naive Bayes and random forest. These smaller classes
+have fewer examples for the models to learn from.
+
+The confusion matrix shows that cuisines are not misclassified evenly.
+Below are the five most frequent errors made by logistic regression.
+
+| Actual cuisine | Predicted cuisine | Recipes | Share of actual cuisine |
+|---|---|---:|---:|
+| French | Italian | 502 | 18.97% |
+| Italian | French | 331 | 4.22% |
+| Cajun/Creole | Southern US | 256 | 16.56% |
+| Greek | Italian | 206 | 17.53% |
+| Spanish | Italian | 185 | 18.71% |
+
+![Logistic regression confusion matrix, normalized by actual cuisine](reports/figures/comparison_leading_confusion.png)
+
+French and Italian were frequently confused in both directions. Italian
+was also a common incorrect prediction for Greek and Spanish recipes.
+Cajun/Creole and Southern US were another recurring mix-up. Some of these
+errors may be related to shared ingredients and the imbalance between
+classes, although the confusion matrices alone cannot confirm the cause.
+For example, random forest incorrectly classified 346 Spanish recipes as
+Italian (34.98% of the Spanish recipes), compared with 185 for logistic
+regression.
+
+### 6.5 Computational efficiency
+
+| Model | Total CV evaluation time |
+|---|---:|
+| Majority-class baseline | 1.8 s |
+| Multinomial Naive Bayes | 2.8 s |
+| Logistic regression | 10.3 s |
+| Decision tree | 78.2 s |
+| Random forest | 320.0 s |
+
+Naive Bayes had the shortest recorded evaluation time among the trained
+models. Logistic regression took 10.3 seconds, which was still relatively
+short compared with the decision tree and random forest. Random forest
+took more than five minutes and did not offer an accuracy improvement
+over logistic regression or Naive Bayes.
+
+These times include feature extraction, model fitting and scoring over
+the five folds. They do not measure the time needed to predict a single
+recipe or the time spent tuning parameters. The runs may also have been
+performed on different computers, so the times are useful for a rough
+comparison rather than a controlled benchmark.
+
+[Accuracy versus evaluation time](reports/figures/comparison_runtime.png)
+
+### 6.6 Final model selection
+
+Based on the four models evaluated, we would select logistic regression.
+It had the highest accuracy, macro F1 and macro AUC, as well as the lowest
+variation in accuracy among the trained models. Its evaluation time was
+also reasonable. Naive Bayes would be a good alternative if speed was
+the main concern.
+
+As reported in Section 4.2, logistic regression scored 79.37% on the
+Kaggle test set. This was only 0.27 percentage points below its
+cross-validation accuracy, giving us additional evidence that the model
+generalized well to unseen recipes. We do not have comparable Kaggle
+test scores for the other models in the saved results, so our overall
+comparison is based on cross-validation.
+
+### 6.7 Limitations and conclusion
+
+There are some limitations to our results. The class distribution is
+uneven, some cuisines share similar ingredients, and a recipe's ingredient
+list does not always give enough information to determine its cuisine.
+Duplicate ingredient sets can also appear in different validation folds,
+as discussed in Section 2.4. In addition, several model settings were
+selected using the same folds used to report their results, which may
+make the scores slightly optimistic.
+
+For future work, we could test class weighting or other ways of
+addressing the smaller cuisines and compare the results using macro F1.
+Keeping duplicate ingredient sets in the same fold and using separate
+validation for parameter selection would give us a more reliable estimate
+of performance. Testing another linear classifier or adding ingredient
+combinations could also be useful.
+
+Overall, the results show that ingredient lists contain enough
+information to predict a recipe's cuisine with fairly good accuracy.
+Logistic regression performed best out of the four models we compared,
+reaching 79.64% cross-validation accuracy compared with 19.71% for the
+baseline. There is still room for improvement, especially for cuisines
+with fewer recipes or ingredients in common with other cuisines.
+
+
 ## Environment setup
 
 The project uses [uv](https://docs.astral.sh/uv/) to manage Python and its
