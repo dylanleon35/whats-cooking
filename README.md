@@ -326,6 +326,53 @@ these errors.
 
 [Logistic regression confusion matrix](reports/figures/confusion_logistic_regression.png)
 
+## 5. Decision tree and random forest
+
+Both models use the TF-IDF features and the same five
+stratified folds (Section 3.2).
+
+### 5.1 How the models work
+
+**Decision tree** A tree learns a series of yes/no questions about the features and predicts the most common cuisine in the leaf a recipe ends up in. Unrestricted trees overfit, so we tuned `max_depth` and `min_samples_leaf`. The best accuracy (62.84%) came from no depth limit and `min_samples_leaf=1`. Macro AUC favored more restricted trees (up to 0.854, against 0.744 for the selected one), but we chose by accuracy.
+
+**Random forest** A forest averages the probabilities of many trees, each trained on a random sample of recipes and limited to a random subset of features at each split. We tuned the number of trees and `max_features`; 300 trees with `"sqrt"` was best on all three metrics, though the differences between settings were small. Settings were chosen on the same folds used to report scores, so scores may be slightly optimistic.
+
+### 5.2 Cross-validation results
+
+| Model | Accuracy | Macro F1 | Macro AUC |
+|---|---:|---:|---:|
+| Decision tree (`max_depth=None`, `min_samples_leaf=1`) | 62.84% | 0.5140 | 0.7435 |
+| Random forest (300 trees, `max_features="sqrt"`) | **75.91%** | **0.6654** | **0.9689** |
+
+The forest scored higher on all three metrics, with a 13.07 percentage point
+accuracy gain. The gap is largest for macro AUC, because a single tree's
+probabilities take few distinct values while averaging trees smooths them. It
+was also more stable across folds (accuracy standard deviation 0.0031 vs.
+0.0058).
+
+Total cross-validation time was 78s for the tree and 320s for the forest.
+This includes feature building and prediction, and the forest used all CPU
+cores, so the ratio depends on the machine.
+
+![Decision tree ROC curves](reports/figures/roc_decision_tree.png)
+![Random forest ROC curves](reports/figures/roc_random_forest.png)
+
+### 5.3 Hardest cuisines
+
+These are the five cuisines with the lowest random forest recall.
+
+| Cuisine | Recipes | Decision tree recall | Random forest recall | Logistic regression recall |
+|---|---:|---:|---:|---:|
+| British | 804 | 27.36% | 26.62% | 44.90% |
+| Russian | 489 | 24.54% | 26.99% | 42.94% |
+| Spanish | 989 | 34.48% | 31.75% | 49.24% |
+| Irish | 667 | 31.93% | 33.43% | 50.07% |
+| Brazilian | 467 | 43.04% | 46.47% | 56.32% |
+
+The forest is no better than the single tree on these cuisines (changes from -2.7 to +3.4 points). In its confusion matrix, these cuisines are mostly mistaken for larger ones: British and Irish for Southern US or French, Spanish for Italian or Mexican, Russian for Southern US, French or Italian, and Brazilian for Mexican or Italian. This suggests the forest favors common cuisines when unsure. It gains most on large cuisines such as Chinese, Southern US and Indian.
+
+![Random forest confusion matrix](reports/figures/confusion_random_forest.png)
+
 ## 6. Model comparison and conclusion
 
 ### 6.1 Evaluation overview
@@ -487,7 +534,6 @@ Logistic regression performed best out of the four models we compared,
 reaching 79.64% cross-validation accuracy compared with 19.71% for the
 baseline. There is still room for improvement, especially for cuisines
 with fewer recipes or ingredients in common with other cuisines.
-
 
 ## Environment setup
 
