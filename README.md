@@ -296,7 +296,7 @@ random guessing.
 
 ![Baseline ROC curves](reports/figures/roc_baseline_most_common.png)
 
-Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
+Verified in `notebooks/03_features_and_scoring.ipynb` and by 25 unit tests in
 `tests/test_evaluate.py`.
 
 ### 3.4 Choice of models
@@ -317,8 +317,8 @@ contain soy sauce?", then "does it contain ginger?") and follows the answers to
 a prediction.
 
 - **Multinomial Naive Bayes** is the classic first model for classifying text.
-  It is designed for features that count words, such as TF-IDF, trains in
-  seconds and gives a strong, simple reference point.
+  It is designed for word counts and also works with TF-IDF weights. It trains
+  in seconds and gives a strong, simple reference point.
 - **Logistic regression** is a standard choice when there are thousands of
   features but each recipe uses only a few of them (here about 26 of 5,540),
   as in our data. Its weights are easy to read (which ingredients point to which
