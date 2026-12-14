@@ -14,6 +14,15 @@ and the goal is to predict the cuisine of unlabeled recipes. Submissions are
 scored by **classification accuracy**, the share of test recipes assigned to the
 correct cuisine.
 
+Throughout this report, a recipe's **cuisine** means the country or region its
+dish comes from. Eighteen of the 20 cuisines are countries; two are regions of
+the United States:
+
+| Type | Cuisines |
+|---|---|
+| Countries (18) | Brazilian, British, Chinese, Filipino, French, Greek, Indian, Irish, Italian, Jamaican, Japanese, Korean, Mexican, Moroccan, Russian, Spanish, Thai, Vietnamese |
+| US regions (2) | Southern US, Cajun/Creole (Louisiana) |
+
 This is a multi-class text classification problem with an unusual input. A
 recipe is not a sentence but an unordered *set* of short phrases ("ground black
 pepper", "low-fat plain greek yogurt"), so word order carries no meaning and the
@@ -33,22 +42,39 @@ The bar any model must clear is the majority-class baseline. Always predicting
 
 ### 2.1 Source and format
 
-The data is the competition's two JSON files, downloaded with the Kaggle CLI
-into `data/` (which is git-ignored):
+We downloaded the competition's two source files, `train.json` and
+`test.json`, from Kaggle into `data/` (which is git-ignored):
 
 | File | Recipes | Fields |
 |---|---|---|
 | `train.json` | 39,774 | `id`, `cuisine`, `ingredients` |
-| `test.json` | 9,944 | `id`, `ingredients` (no label) |
+| `test.json` | 9,944 | `id`, `ingredients` (no cuisine) |
 
-Each recipe is a list of ingredient strings, for example:
+Each file is a list of recipes. Each recipe has an id, its cuisine (training
+set only) and a list of ingredient strings. These are the first three recipes
+of the training set, one per row:
+
+| `id` | `cuisine` | `ingredients` |
+|---:|---|---|
+| 10259 | greek | romaine lettuce, black olives, grape tomatoes, garlic, pepper, purple onion, seasoning, garbanzo beans, feta cheese crumbles |
+| 25693 | southern_us | plain flour, ground pepper, salt, tomatoes, ground black pepper, thyme, eggs, green tomatoes, yellow corn meal, milk, vegetable oil |
+| 20130 | filipino | eggs, pepper, salt, mayonaise, cooking oil, green chilies, grilled chicken breasts, garlic powder, yellow onion, soy sauce, butter, chicken livers |
+
+In the file itself, the first recipe looks like this:
 
 ```json
-{"id": 10259, "cuisine": "greek",
- "ingredients": ["romaine lettuce", "black olives", "grape tomatoes", "garlic",
-                 "pepper", "purple onion", "seasoning", "garbanzo beans",
-                 "feta cheese crumbles"]}
+{
+  "id": 10259,
+  "cuisine": "greek",
+  "ingredients": [
+    "romaine lettuce", "black olives", "grape tomatoes", "garlic", "pepper",
+    "purple onion", "seasoning", "garbanzo beans", "feta cheese crumbles"
+  ]
+}
 ```
+
+Test recipes have the same form without `cuisine`, for example id 18009:
+baking powder, eggs, all-purpose flour, raisins, milk, white sugar.
 
 Test labels are not public, so all evaluation in this report uses
 cross-validation on the training set.
@@ -169,11 +195,37 @@ validation fold.
 
 ### 3.1 From recipes to features
 
-A model needs numbers, so each cleaned recipe becomes a row of numbers with one
-column per feature. The value in each column is a **TF-IDF** weight: high
-when the feature is distinctive (few recipes use it) and low when it is
-everywhere. "Fish sauce" gets a high weight; salt, in 47% of recipes, gets a
-low one. Weights are also scaled so long and short recipes are comparable.
+A model cannot read words; it needs numbers. So each cleaned recipe becomes a
+row of numbers, with one column for every ingredient or word that appears in
+the data. Each of these columns is called a **feature**. A recipe has a
+non-zero number only in the columns for its own ingredients and zero
+everywhere else.
+
+The number in each column is a **TF-IDF** weight (*term frequency–inverse
+document frequency*), a standard way to turn text into numbers. It answers the
+question "how much does this ingredient tell us about this recipe?" and is the
+product of two parts:
+
+- **Term frequency (TF)**: how often the ingredient appears in this recipe.
+  For ingredient lists this is almost always once, so TF mostly just records
+  whether the ingredient is there.
+- **Inverse document frequency (IDF)**: how rare the ingredient is across all
+  recipes. An ingredient that almost every recipe uses gets a low IDF, because
+  seeing it says little about the cuisine. A rare one gets a high IDF.
+
+| Ingredient | Share of recipes that use it | IDF |
+|---|---:|---:|
+| salt | 47.3% | 1.75 |
+| garlic | 41.3% | 1.88 |
+| fish sauce | 3.1% | 4.46 |
+| garam masala | 2.3% | 4.76 |
+| lemongrass | 1.2% | 5.45 |
+
+So in a recipe that contains both, fish sauce gets about two and a half times
+the weight of salt. That matches intuition: fish sauce points strongly to
+Southeast Asia, while salt could be from any cuisine. Finally, each recipe's row
+is scaled to the same overall size, so a recipe with 30 ingredients does not
+count as "more" than one with 5.
 
 Two kinds of features are used side by side
 (`src/whats_cooking/features.py`):
@@ -244,8 +296,45 @@ random guessing.
 
 ![Baseline ROC curves](reports/figures/roc_baseline_most_common.png)
 
-Verified in `notebooks/03_features_and_scoring.ipynb` and by 12 unit tests in
+Verified in `notebooks/03_features_and_scoring.ipynb` and by 25 unit tests in
 `tests/test_evaluate.py`.
+
+### 3.4 Choice of models
+
+We compared four models from two families, each with a simple model and a
+stronger one. This lets the comparison answer two questions: which family
+suits this data, and whether the stronger model helps within each family.
+
+| Family | Simple model | Stronger model |
+|---|---|---|
+| Linear | Multinomial Naive Bayes | Logistic regression |
+| Tree-based | Decision tree | Random forest |
+
+A **linear** model gives every feature a weight for each cuisine and adds up
+the weights of a recipe's ingredients; the cuisine with the highest total wins.
+A **tree-based** model instead asks a series of yes/no questions ("does it
+contain soy sauce?", then "does it contain ginger?") and follows the answers to
+a prediction.
+
+- **Multinomial Naive Bayes** is the classic first model for classifying text.
+  It is designed for word counts and also works with TF-IDF weights. It trains
+  in seconds and gives a strong, simple reference point.
+- **Logistic regression** is a standard choice when there are thousands of
+  features but each recipe uses only a few of them (here about 26 of 5,540),
+  as in our data. Its weights are easy to read (which ingredients point to which
+  cuisine), and it gives a probability for each cuisine.
+- **A decision tree** works differently from the linear models and is easy to
+  interpret. Because each question depends on the answers before it, it can
+  learn combinations of ingredients, which the linear models only add up one
+  at a time.
+- **A random forest** fixes the single tree's main weakness. A single tree tends
+  to memorize details of the recipes it was trained on that do not carry over to
+  new recipes (**overfitting**). A forest averages many trees, each trained on a
+  different random sample of the recipes, which smooths those details out.
+
+All four give a score for each cuisine, not only a single answer, which the ROC
+curves and AUC in Section 3.2 need. The shared scoring code rejects models that
+cannot give such scores.
 
 ## 4. Logistic regression and Multinomial Naive Bayes
 
