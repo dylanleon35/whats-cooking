@@ -354,8 +354,8 @@ Total cross-validation time was 78s for the tree and 320s for the forest.
 This includes feature building and prediction, and the forest used all CPU
 cores, so the ratio depends on the machine.
 
-[Decision tree ROC curves](reports/figures/roc_decision_tree.png) ·
-[Random forest ROC curves](reports/figures/roc_random_forest.png)
+![Decision tree ROC curves](reports/figures/roc_decision_tree.png)
+![Random forest ROC curves](reports/figures/roc_random_forest.png)
 
 ### 5.3 Hardest cuisines
 
@@ -371,7 +371,7 @@ These are the five cuisines with the lowest random forest recall.
 
 The forest is no better than the single tree on these cuisines (changes from -2.7 to +3.4 points). In its confusion matrix, these cuisines are mostly mistaken for larger ones: British and Irish for Southern US or French, Spanish for Italian or Mexican, Russian for Southern US, French or Italian, and Brazilian for Mexican or Italian. This suggests the forest favors common cuisines when unsure. It gains most on large cuisines such as Chinese, Southern US and Indian.
 
-[Random forest confusion matrix](reports/figures/confusion_random_forest.png)
+![Random forest confusion matrix](reports/figures/confusion_random_forest.png)
 
 ## Environment setup
 
